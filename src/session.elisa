@@ -167,8 +167,8 @@ module Session:
             out[payload + 15] <- Format::bytes_per_sample.u8()
             payload + hello_payload_bytes
 
-        def show_received(count: usize) -> void error[RecordFault] can[Global.Read, Abort.Panic]:
-            raise RecordFault.Oversized if count > Format::inbound_bytes
+        def show_received(count: usize) -> void error[Wire::Fault] can[Global.Read, Abort.Panic]:
+            raise Wire::Fault.Oversized if count > Format::inbound_bytes
             can Global.Read:
                 can Agent::Output with ShownOnPage():
                     try Inbound::deliver(inbound[0..<count])

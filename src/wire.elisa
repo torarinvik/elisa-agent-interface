@@ -4,22 +4,22 @@ describes them. A record is a 12-byte header followed by its payload, and
 every integer has its low byte first.
 """
 
-# Why received bytes are not records this interface can use.
-error RecordFault:
-    # More bytes than the receiving buffer holds.
-    Oversized
-    # A header or payload is cut short.
-    Truncated
-    UnknownKind
-    UnknownChannel
-    # A payload is not what its channel carries.
-    Malformed
-
 law Within(self: i32, low: i32, high: i32) = self >= low and self <= high
 
 module Wire:
     public:
         const header_bytes: usize = 12
+
+        # Why received bytes are not records this interface can use.
+        error Fault:
+            # More bytes than the receiving buffer holds.
+            Oversized
+            # A header or payload is cut short.
+            Truncated
+            UnknownKind
+            UnknownChannel
+            # A payload is not what its channel carries.
+            Malformed
 
         # What docs/protocol.md numbers the faults by.
         type FaultNumber = i32 is Within[1, 5]
@@ -52,13 +52,13 @@ module Wire:
             payload_bytes: usize
 
         # The number the page is told a fault by. Zero means no fault.
-        def fault_number(fault: RecordFault) -> FaultNumber:
+        def fault_number(fault: Fault) -> FaultNumber:
             match fault:
-                RecordFault.Oversized: 1
-                RecordFault.Truncated: 2
-                RecordFault.UnknownKind: 3
-                RecordFault.UnknownChannel: 4
-                RecordFault.Malformed: 5
+                Fault.Oversized: 1
+                Fault.Truncated: 2
+                Fault.UnknownKind: 3
+                Fault.UnknownChannel: 4
+                Fault.Malformed: 5
 
         # Write `header` at `offset` and return the offset of its payload.
         def put_header(out: mutable view[u8], offset: usize, header: Header) -> usize can[Abort.Panic]:
@@ -72,10 +72,10 @@ module Wire:
             offset + header_bytes
 
         # The header at `offset`, once its whole payload is known to lie in `bytes`.
-        def header_at(bytes: view[u8], offset: usize) -> Header error[RecordFault] can[Abort.Panic]:
-            raise RecordFault.Truncated if offset + header_bytes > bytes.count
+        def header_at(bytes: view[u8], offset: usize) -> Header error[Fault] can[Abort.Panic]:
+            raise Fault.Truncated if offset + header_bytes > bytes.count
             payload_bytes: usize = u32_at(bytes, offset + 8).usize()
-            raise RecordFault.Truncated if payload_bytes > bytes.count - offset - header_bytes
+            raise Fault.Truncated if payload_bytes > bytes.count - offset - header_bytes
             Header{kind: try kind_of(bytes[offset]), channel: try channel_of(bytes[offset + 1]), step: u32_at(bytes, offset + 4), payload_bytes: payload_bytes}
 
         def put_u16(out: mutable view[u8], offset: usize, value: u16) -> void can[Abort.Panic]:
@@ -107,14 +107,14 @@ module Wire:
             (raw - 65536 if raw >= 32768 else raw).i16()
 
     private:
-        def kind_of(raw: u8) -> Kind error[RecordFault]:
+        def kind_of(raw: u8) -> Kind error[Fault]:
             match raw:
                 1: Kind.Hello
                 2: Kind.Data
                 3: Kind.StepEnd
-                _: raise RecordFault.UnknownKind
+                _: raise Fault.UnknownKind
 
-        def channel_of(raw: u8) -> Channel error[RecordFault]:
+        def channel_of(raw: u8) -> Channel error[Fault]:
             match raw:
                 0: Channel.Control
                 1: Channel.Video
@@ -123,4 +123,4 @@ module Wire:
                 4: Channel.Text
                 5: Channel.Keyboard
                 6: Channel.Pointer
-                _: raise RecordFault.UnknownChannel
+                _: raise Fault.UnknownChannel
