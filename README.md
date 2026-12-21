@@ -34,9 +34,10 @@ from `localhost` or over HTTPS, and ask your leave the first time.
 
 ## Connect an agent
 
-The page connects to the WebSocket address in its top bar, `ws://localhost:8642`
-unless you change it, and tries again every two seconds until something
-answers. Anything that speaks the records in [docs/protocol.md](docs/protocol.md)
+The page connects to the WebSocket address in its top bar. On localhost
+or a loopback IP it defaults to the page's host and port, so separate local
+agents can serve separate tabs. Elsewhere it defaults to `ws://localhost:8642`.
+An address you save takes precedence. The page retries every two seconds. Anything that speaks the records in [docs/protocol.md](docs/protocol.md)
 can be the agent. The page sends one frame and one block of sound 20 times a
 second, in the formats its hello states.
 

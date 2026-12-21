@@ -5,6 +5,16 @@ const RETRY_MILLISECONDS = 2000;
 // With this many bytes still unsent, the agent is not keeping up.
 const BEHIND_BYTES = 4_000_000;
 
+// The local host serves the page and the agent on the same port. Preserve
+// the local default for pages served independently on another machine.
+export function defaultAddress({ protocol, hostname, host }) {
+  if (["localhost", "127.0.0.1", "[::1]"].includes(hostname)) {
+    if (protocol === "http:") return `ws://${host}`;
+    if (protocol === "https:") return `wss://${host}`;
+  }
+  return "ws://localhost:8642";
+}
+
 export class Connection {
   #socket = null;
   #address = "";

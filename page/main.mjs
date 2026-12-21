@@ -2,12 +2,11 @@
 // and microphone, runs a step at the agent's pace, shows the frame and the
 // oscilloscope picture the module made, and carries the step's records to the
 // agent. src/ holds the module; docs/protocol.md describes the records.
-import { Connection } from "./connection.mjs";
+import { Connection, defaultAddress } from "./connection.mjs";
 import { Hands, Written } from "./outputs.mjs";
 import { Microphone, Picture } from "./sources.mjs";
 
 const MODULE = "../.elisapkg/build/elisa-agent-interface.mjs";
-const DEFAULT_ADDRESS = "ws://localhost:8642";
 const KEPT_LINES = 30;
 // The numbers `choose_video` and `choose_audio` take, as src/format.elisa orders them.
 const VIDEO = { black: 0, camera: 1, screen: 1, pattern: 2 };
@@ -101,7 +100,7 @@ async function start() {
     }[state];
   }
 
-  find("address").value = localStorage.getItem("agent-address") ?? DEFAULT_ADDRESS;
+  find("address").value = localStorage.getItem("agent-address") ?? defaultAddress(location);
   find("link").addEventListener("submit", (event) => {
     event.preventDefault();
     if (connection.wanted) connection.leave();
