@@ -84,6 +84,11 @@ async function start() {
     },
   });
 
+  connection.followNavigation(window, () => {
+    hands.release();
+    showLink();
+  });
+
   function showAgent(name) {
     agentName = name;
     showLink();

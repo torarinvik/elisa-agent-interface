@@ -46,6 +46,24 @@ export class Connection {
     this.#socket = null;
   }
 
+  // A single-client host needs the socket closed before it can serve
+  // the next page. On cache restoration use the last connected address.
+  followNavigation(page, changed) {
+    let resume = false;
+    page.addEventListener("beforeunload", () => {
+      resume = this.wanted;
+      this.leave();
+      changed();
+    });
+    page.addEventListener("pageshow", (event) => {
+      if (event.persisted && resume) {
+        resume = false;
+        this.seek(this.#address);
+        changed();
+      }
+    });
+  }
+
   // Send a copy of `bytes` as one message.
   send(bytes) {
     if (this.open) this.#socket.send(bytes);
