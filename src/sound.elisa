@@ -1,0 +1,45 @@
+# Blocks of sound: one signed 16-bit sample for each two bytes.
+module Sound:
+    public:
+        const loudest: i32 = 32767
+
+        # The number of samples `sound` holds.
+        def sample_count(sound: view[u8]) -> usize:
+            sound.count / Format::bytes_per_sample
+
+        def sample_at(sound: view[u8], index: usize) -> i32 can[Abort.Panic]:
+            requires index < sample_count(sound)
+            Wire::i16_at(sound, index * Format::bytes_per_sample).i32()
+
+        def silence(sound: mutable view[u8]) -> void can[Abort.Panic]:
+            for index in 0..<sound.count:
+                sound[index] <- 0
+
+        """
+        Write `heard`, whose samples lie between -1 and 1, as 16-bit samples.
+        A louder sample is held at the loudest value.
+        """
+        def take(sound: mutable view[u8], heard: view[f32]) -> void can[Abort.Panic]:
+            requires sound.count == heard.count * Format::bytes_per_sample
+            for index in 0..<heard.count:
+                Wire::put_i16(sound, index * Format::bytes_per_sample, sample_of(heard[index]))
+
+        # The largest distance from zero of any sample in `sound`.
+        def peak(sound: view[u8]) -> i32 can[Abort.Panic]:
+            (max_of(highest, distance(sample_at(sound, index))) for index in 0..<sample_count(sound) with highest: i32 = 0)
+
+    private:
+        def sample_of(heard: f32) -> i16:
+            scaled: f32 = heard * 32767.0
+            if scaled >= 32767.0:
+                32767
+            elif scaled <= -32767.0:
+                -32767
+            else:
+                scaled.i32().i16()
+
+        def distance(sample: i32) -> i32:
+            -sample if sample < 0 else sample
+
+        def max_of(left: i32, right: i32) -> i32:
+            left if left >= right else right

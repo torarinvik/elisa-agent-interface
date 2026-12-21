@@ -1,0 +1,68 @@
+"""
+What an agent sends: its name, text, key presses and pointer movements.
+`Inbound` reads them from records; whoever installs a handler shows them.
+"""
+
+module Agent:
+    public:
+        """
+        Where the pointer is in the frame, counted in pixels from its top left,
+        which buttons are held and how far the wheel has turned.
+        """
+        struct PointerEvent:
+            column: u16
+            row: u16
+            # Bit 0 is the left button, bit 1 the right and bit 2 the middle one.
+            buttons: u8
+            # Wheel steps since the event before; positive scrolls down.
+            wheel: i16
+
+        effect Output:
+            # The agent has said what it is called.
+            def named(name: view[u8]) -> void
+            # UTF-8 text, in the order it was written.
+            def wrote(text: view[u8]) -> void
+            # A key, named by its usage number on the USB keyboard page, went down or up.
+            def keyed(usage: u16, pressed: bool) -> void
+            def pointed(event: PointerEvent) -> void
+
+module Inbound:
+    public:
+        const key_event_bytes: usize = 4
+        const pointer_event_bytes: usize = 8
+
+        """
+        Hand every record in `bytes` to the installed handler, in order.
+        Nothing after a record that cannot be used is handed on.
+        """
+        def deliver(bytes: view[u8]) -> void error[RecordFault] can[Agent::Output, Abort.Panic]:
+            while offset < bytes.count |offset: usize = 0|:
+                header: Wire::Header = try Wire::header_at(bytes, offset)
+                payload: usize = offset + Wire::header_bytes
+                try deliver_record(header, bytes[payload..<payload + header.payload_bytes])
+                offset <- payload + header.payload_bytes
+
+    private:
+        def deliver_record(header: Wire::Header, payload: view[u8]) -> void error[RecordFault] can[Agent::Output, Abort.Panic]:
+            match header.kind:
+                Wire::Kind.Hello: Agent::Output.named(payload)
+                Wire::Kind.StepEnd: return
+                Wire::Kind.Data:
+                    match header.channel:
+                        Wire::Channel.Text: Agent::Output.wrote(payload)
+                        Wire::Channel.Keyboard: try deliver_keys(payload)
+                        Wire::Channel.Pointer: try deliver_pointer(payload)
+                        # An interface receives no other channel.
+                        _: raise RecordFault.UnknownChannel
+
+        def deliver_keys(payload: view[u8]) -> void error[RecordFault] can[Agent::Output, Abort.Panic]:
+            raise RecordFault.Malformed if payload.count % key_event_bytes != 0
+            for event in 0..<payload.count / key_event_bytes:
+                first: usize = event * key_event_bytes
+                Agent::Output.keyed(Wire::u16_at(payload, first), payload[first + 2] != 0)
+
+        def deliver_pointer(payload: view[u8]) -> void error[RecordFault] can[Agent::Output, Abort.Panic]:
+            raise RecordFault.Malformed if payload.count % pointer_event_bytes != 0
+            for event in 0..<payload.count / pointer_event_bytes:
+                first: usize = event * pointer_event_bytes
+                Agent::Output.pointed(Agent::PointerEvent{column: Wire::u16_at(payload, first), row: Wire::u16_at(payload, first + 2), buttons: payload[first + 4], wheel: Wire::i16_at(payload, first + 6)})

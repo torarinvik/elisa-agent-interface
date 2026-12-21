@@ -1,0 +1,10 @@
+{
+  "lock-version": 2,
+  "resolver": "elisapkg-v2",
+  "package": {
+    "name": "elisa-agent-interface",
+    "version": "0.1.0",
+    "manifest-digest": "sha256:467d93fd308bb01e43186741a11e3f5d9bc0f420083b14c3135167d739fa8ec0"
+  },
+  "packages": []
+}

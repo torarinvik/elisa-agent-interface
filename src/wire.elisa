@@ -1,0 +1,126 @@
+"""
+The records that cross between this interface and an agent; docs/protocol.md
+describes them. A record is a 12-byte header followed by its payload, and
+every integer has its low byte first.
+"""
+
+# Why received bytes are not records this interface can use.
+error RecordFault:
+    # More bytes than the receiving buffer holds.
+    Oversized
+    # A header or payload is cut short.
+    Truncated
+    UnknownKind
+    UnknownChannel
+    # A payload is not what its channel carries.
+    Malformed
+
+law Within(self: i32, low: i32, high: i32) = self >= low and self <= high
+
+module Wire:
+    public:
+        const header_bytes: usize = 12
+
+        # What docs/protocol.md numbers the faults by.
+        type FaultNumber = i32 is Within[1, 5]
+
+        const enum Kind of u8:
+            """
+            The first record each side sends. The interface's payload states its
+            formats; the agent's is its name, as UTF-8.
+            """
+            Hello = 1
+            # The payload is what one channel carries in one step.
+            Data = 2
+            # Every channel of the step has been sent. There is no payload.
+            StepEnd = 3
+
+        const enum Channel of u8:
+            # A record that belongs to no channel: a hello or a step's end.
+            Control = 0
+            Video = 1
+            Audio = 2
+            Characters = 3
+            Text = 4
+            Keyboard = 5
+            Pointer = 6
+
+        struct Header:
+            kind: Kind
+            channel: Channel
+            step: u32
+            payload_bytes: usize
+
+        # The number the page is told a fault by. Zero means no fault.
+        def fault_number(fault: RecordFault) -> FaultNumber:
+            match fault:
+                RecordFault.Oversized: 1
+                RecordFault.Truncated: 2
+                RecordFault.UnknownKind: 3
+                RecordFault.UnknownChannel: 4
+                RecordFault.Malformed: 5
+
+        # Write `header` at `offset` and return the offset of its payload.
+        def put_header(out: mutable view[u8], offset: usize, header: Header) -> usize can[Abort.Panic]:
+            requires offset + header_bytes <= out.count
+            out[offset] <- header.kind.u8()
+            out[offset + 1] <- header.channel.u8()
+            out[offset + 2] <- 0
+            out[offset + 3] <- 0
+            put_u32(out, offset + 4, header.step)
+            put_u32(out, offset + 8, header.payload_bytes.u32())
+            offset + header_bytes
+
+        # The header at `offset`, once its whole payload is known to lie in `bytes`.
+        def header_at(bytes: view[u8], offset: usize) -> Header error[RecordFault] can[Abort.Panic]:
+            raise RecordFault.Truncated if offset + header_bytes > bytes.count
+            payload_bytes: usize = u32_at(bytes, offset + 8).usize()
+            raise RecordFault.Truncated if payload_bytes > bytes.count - offset - header_bytes
+            Header{kind: try kind_of(bytes[offset]), channel: try channel_of(bytes[offset + 1]), step: u32_at(bytes, offset + 4), payload_bytes: payload_bytes}
+
+        def put_u16(out: mutable view[u8], offset: usize, value: u16) -> void can[Abort.Panic]:
+            requires offset + 2 <= out.count
+            out[offset] <- (value & 0xff).u8()
+            out[offset + 1] <- (value >> 8).u8()
+
+        def put_u32(out: mutable view[u8], offset: usize, value: u32) -> void can[Abort.Panic]:
+            requires offset + 4 <= out.count
+            put_u16(out, offset, (value & 0xffff).u16())
+            put_u16(out, offset + 2, (value >> 16).u16())
+
+        def u16_at(bytes: view[u8], offset: usize) -> u16 can[Abort.Panic]:
+            requires offset + 2 <= bytes.count
+            bytes[offset].u16() | (bytes[offset + 1].u16() << 8)
+
+        def u32_at(bytes: view[u8], offset: usize) -> u32 can[Abort.Panic]:
+            requires offset + 4 <= bytes.count
+            u16_at(bytes, offset).u32() | (u16_at(bytes, offset + 2).u32() << 16)
+
+        # A signed 16-bit value is carried as its two's complement.
+        def put_i16(out: mutable view[u8], offset: usize, value: i16) -> void can[Abort.Panic]:
+            requires offset + 2 <= out.count
+            put_u16(out, offset, (value.i32() & 0xffff).u16())
+
+        def i16_at(bytes: view[u8], offset: usize) -> i16 can[Abort.Panic]:
+            requires offset + 2 <= bytes.count
+            raw: i32 = u16_at(bytes, offset).i32()
+            (raw - 65536 if raw >= 32768 else raw).i16()
+
+    private:
+        def kind_of(raw: u8) -> Kind error[RecordFault]:
+            match raw:
+                1: Kind.Hello
+                2: Kind.Data
+                3: Kind.StepEnd
+                _: raise RecordFault.UnknownKind
+
+        def channel_of(raw: u8) -> Channel error[RecordFault]:
+            match raw:
+                0: Channel.Control
+                1: Channel.Video
+                2: Channel.Audio
+                3: Channel.Characters
+                4: Channel.Text
+                5: Channel.Keyboard
+                6: Channel.Pointer
+                _: raise RecordFault.UnknownChannel

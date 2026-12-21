@@ -1,0 +1,68 @@
+"""
+The formats this interface offers an agent. Its hello states them, so an
+agent need not know them in advance.
+"""
+module Format:
+    public:
+        """
+        One video frame: rows from the top, four bytes a pixel in the order
+        red, green, blue, alpha.
+        """
+        const frame_width: usize = 320
+        const frame_height: usize = 240
+        const bytes_per_pixel: usize = 4
+        const frame_bytes: usize = frame_width * frame_height * bytes_per_pixel
+
+        # The agent's clock. Each step carries one frame and one block of sound.
+        const steps_per_second: usize = 20
+
+        # Sound: one channel of signed 16-bit samples, low byte first.
+        const sample_rate: usize = 16000
+        const samples_per_step: usize = sample_rate / steps_per_second
+        const bytes_per_sample: usize = 2
+        const sound_bytes: usize = samples_per_step * bytes_per_sample
+
+        # The version of the records in wire.elisa that the hello states.
+        const protocol_version: u16 = 1
+
+        """
+        The most typed bytes one step carries, and the most bytes one
+        message from the agent may have.
+        """
+        const character_bytes: usize = 4096
+        const inbound_bytes: usize = 65536
+
+        # The oscilloscope picture, in the same pixel layout as a frame.
+        const scope_width: usize = 400
+        const scope_height: usize = 120
+        const scope_bytes: usize = scope_width * scope_height * bytes_per_pixel
+
+        # Where a step's frame comes from.
+        const enum VideoSource of u8:
+            # Every pixel is black.
+            Black
+            # The page writes a camera or screen picture into the frame before each step.
+            Page
+            # A moving test picture.
+            Pattern
+
+        # Where a step's sound comes from.
+        const enum AudioSource of u8:
+            Silence
+            Microphone
+            # A steady test tone.
+            Tone
+
+        def video_source_of(raw: u8) -> VideoSource?:
+            match raw:
+                0: VideoSource.Black
+                1: VideoSource.Page
+                2: VideoSource.Pattern
+                _: null
+
+        def audio_source_of(raw: u8) -> AudioSource?:
+            match raw:
+                0: AudioSource.Silence
+                1: AudioSource.Microphone
+                2: AudioSource.Tone
+                _: null

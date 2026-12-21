@@ -1,0 +1,62 @@
+"""
+The oscilloscope picture: a trace of the newest block of sound over a grid,
+with earlier traces fading out behind it as on a phosphor screen.
+"""
+module Scope:
+    public:
+        # Fade what `picture` shows, then draw the grid and the trace of `sound`.
+        def draw(picture: mutable view[u8], sound: view[u8]) -> void can[Abort.Panic]:
+            requires picture.count == Format::scope_bytes
+            requires Sound::sample_count(sound) >= Format::scope_width
+            fade(picture)
+            draw_grid(picture)
+            draw_trace(picture, sound, trigger(sound))
+
+    private:
+        const grid: Pattern::Colour = Pattern::Colour{red: 18, green: 52, blue: 40}
+        const trace: Pattern::Colour = Pattern::Colour{red: 120, green: 255, blue: 170}
+        const middle_row: usize = Format::scope_height / 2
+        # The trace keeps this many rows clear of the top and bottom edges.
+        const margin: usize = 4
+        # Vertical grid lines stand this many columns apart, and horizontal ones this many rows.
+        const grid_columns: usize = 50
+        const grid_rows: usize = 30
+
+        # Keep three quarters of every colour, so that a trace is gone after about a second.
+        def fade(picture: mutable view[u8]) -> void can[Abort.Panic]:
+            for index in 0..<picture.count:
+                picture[index] <- 255 if index % Format::bytes_per_pixel == 3 else (picture[index].u32() * 3 / 4).u8()
+
+        def draw_grid(picture: mutable view[u8]) -> void can[Abort.Panic]:
+            for row in 0..<Format::scope_height:
+                for column in 0..<Format::scope_width:
+                    if row % grid_rows == 0 or column % grid_columns == 0:
+                        Pattern::put(picture, row * Format::scope_width + column, grid)
+
+        """
+        The sample to start the trace at, so that a steady tone stands still:
+        the first one where the sound rises through zero, or the first sample.
+        """
+        def trigger(sound: view[u8]) -> usize can[Abort.Panic]:
+            latest: usize = Sound::sample_count(sound) - Format::scope_width
+            (index if found == 0 and Sound::sample_at(sound, index - 1) < 0 and Sound::sample_at(sound, index) >= 0 else found for index in 1..<latest + 1 with found: usize = 0)
+
+        # One sample for each column, joined to the sample before it.
+        def draw_trace(picture: mutable view[u8], sound: view[u8], first: usize) -> void can[Abort.Panic]:
+            requires first + Format::scope_width <= Sound::sample_count(sound)
+            for column in 0..<Format::scope_width |previous: usize = row_of(Sound::sample_at(sound, first))|:
+                row: usize = row_of(Sound::sample_at(sound, first + column))
+                for between in lower(previous, row)..<higher(previous, row) + 1:
+                    Pattern::put(picture, between * Format::scope_width + column, trace)
+                previous <- row
+
+        # The row that shows `sample`: the loudest positive sample near the top.
+        def row_of(sample: i32) -> usize:
+            reach: i32 = (middle_row - margin).i32()
+            (middle_row.i32() - sample * reach / (Sound::loudest + 1)).usize()
+
+        def lower(left: usize, right: usize) -> usize:
+            left if left <= right else right
+
+        def higher(left: usize, right: usize) -> usize:
+            left if left >= right else right

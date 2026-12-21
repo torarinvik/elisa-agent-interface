@@ -1,11 +1,113 @@
 <!doctype html>
-<meta charset="utf-8">
-<title>elisa-agent-interface</title>
-<p id="sum"></p>
-<script type="module">
-  // `elisapkg build` writes the module and the JavaScript that loads it to .elisapkg/build/.
-  import load from "./.elisapkg/build/elisa-agent-interface.mjs";
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Elisa Agent</title>
+  <link rel="stylesheet" href="page/interface.css">
+  <script type="module" src="page/main.mjs"></script>
+</head>
+<body>
+  <header class="top">
+    <div class="name">
+      <h1>Elisa Agent</h1>
+      <p>What the agent is given, and what it does with it</p>
+    </div>
+    <form class="link" id="link">
+      <span class="lamp" id="lamp" data-state="off"></span>
+      <span class="status" id="status" role="status">Starting…</span>
+      <label class="address">
+        <span class="hidden">Agent address</span>
+        <input id="address" type="text" spellcheck="false" autocomplete="off">
+      </label>
+      <button id="connect" type="submit">Connect</button>
+    </form>
+    <div class="clock" title="Steps since this page opened">
+      <span>step</span>
+      <output id="step">0</output>
+    </div>
+  </header>
 
-  const elisa = await load();
-  document.querySelector("#sum").textContent = `2 + 3 = ${elisa.add_numbers(2, 3)}`;
-</script>
+  <p class="notice" id="notice" role="alert" hidden></p>
+
+  <main>
+    <section class="side to" aria-labelledby="to-heading">
+      <h2 id="to-heading">To the agent</h2>
+
+      <article class="panel">
+        <header>
+          <h3>Video</h3>
+          <label>Source
+            <select id="video-source">
+              <option value="pattern">Test picture</option>
+              <option value="camera">Camera</option>
+              <option value="screen">Screen</option>
+              <option value="black">Nothing (black)</option>
+            </select>
+          </label>
+        </header>
+        <canvas class="frame" id="frame" aria-label="The frame the agent is sent"></canvas>
+        <p class="facts" id="video-facts"></p>
+      </article>
+
+      <article class="panel">
+        <header>
+          <h3>Audio</h3>
+          <label>Source
+            <select id="audio-source">
+              <option value="tone">Test tone</option>
+              <option value="microphone">Microphone</option>
+              <option value="silence">Nothing (silence)</option>
+            </select>
+          </label>
+        </header>
+        <canvas class="scope" id="scope" aria-label="The sound the agent is sent"></canvas>
+        <div class="level" aria-hidden="true"><span id="level"></span></div>
+        <p class="facts" id="audio-facts"></p>
+      </article>
+
+      <article class="panel">
+        <header>
+          <h3>Text</h3>
+          <span class="hint">Enter sends the line</span>
+        </header>
+        <form id="say">
+          <input id="line" type="text" autocomplete="off" placeholder="Type to the agent" aria-label="Text for the agent">
+        </form>
+        <ol class="sent" id="sent" aria-label="Lines sent"></ol>
+      </article>
+    </section>
+
+    <section class="side from" aria-labelledby="from-heading">
+      <h2 id="from-heading">From the agent</h2>
+
+      <article class="panel">
+        <header>
+          <h3>Text</h3>
+          <button class="quiet" id="clear" type="button">Clear</button>
+        </header>
+        <pre class="written" id="written" aria-live="polite" tabindex="0"></pre>
+      </article>
+
+      <article class="panel">
+        <header>
+          <h3>Keyboard and pointer</h3>
+        </header>
+        <div class="keyboard" id="keyboard" aria-label="Keys the agent holds down"></div>
+        <div class="hands">
+          <div class="pad" id="pad" aria-label="Where the agent points in the frame">
+            <span class="dot" id="dot" hidden></span>
+          </div>
+          <div class="pointer">
+            <p class="place" id="place">No pointer yet</p>
+            <p class="buttons">
+              <span id="button-left">Left</span><span id="button-middle">Middle</span><span id="button-right">Right</span>
+            </p>
+            <ol class="events" id="events" aria-label="Newest key and pointer events"></ol>
+          </div>
+        </div>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

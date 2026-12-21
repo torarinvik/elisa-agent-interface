@@ -1,0 +1,37 @@
+"""
+A steady test tone, made by turning a point around a circle a little for
+each sample, so that it needs no sine function.
+"""
+module Tone:
+    public:
+        # Where on the unit circle the tone has come to.
+        struct Phase:
+            across: f32
+            up: f32
+
+        const start: Phase = Phase{across: 1.0, up: 0.0}
+
+        """
+        Write one sample of the tone for each two bytes of `sound` and
+        return the phase the next block starts from.
+        """
+        def fill(sound: mutable view[u8], from: Phase) -> Phase can[Abort.Panic]:
+            requires sound.count % Format::bytes_per_sample == 0
+            for index in 0..<sound.count / Format::bytes_per_sample |phase: Phase = from| -> steadied(phase):
+                Wire::put_i16(sound, index * Format::bytes_per_sample, (phase.up * loudness).i32().i16())
+                phase <- turned(phase)
+
+    private:
+        # The cosine and sine of one sample's turn: 440 Hz at 16000 samples a second.
+        const turn_cosine: f32 = 0.98510933
+        const turn_sine: f32 = 0.17192910
+        # Half of the largest sample.
+        const loudness: f32 = 16383.0
+
+        def turned(phase: Phase) -> Phase:
+            Phase{across: phase.across * turn_cosine - phase.up * turn_sine, up: phase.across * turn_sine + phase.up * turn_cosine}
+
+        # Rounding lets the point drift off the circle; pull it back.
+        def steadied(phase: Phase) -> Phase:
+            correction: f32 = (3.0 - phase.across * phase.across - phase.up * phase.up) * 0.5
+            Phase{across: phase.across * correction, up: phase.up * correction}

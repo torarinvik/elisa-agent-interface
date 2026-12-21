@@ -1,0 +1,206 @@
+"""
+One page's connection to an agent: the buffers the page and the agent
+share, and the step that fills them.
+
+A step's records lie end to end in `outbound`, so the page writes a camera
+picture straight into the record that carries it and sends the bytes as
+they stand:
+
+    video header | frame | audio header | sound | characters header | typed bytes | step end
+
+The last two records before the step's end are left out when nothing was typed.
+"""
+
+module Session:
+    public:
+        const hello_payload_bytes: usize = 16
+        const hello_bytes: usize = Wire::header_bytes + hello_payload_bytes
+
+        """
+        Fill the buffers for the next step and return how many bytes of
+        `outbound` make up its records.
+        """
+        def step() -> usize can[Global{Read, Write}, Abort.Panic]:
+            can Global{Read, Write}:
+                tone <- fill_sound(outbound[sound_at..<characters_header_at], tone)
+                peak <- Sound::peak(outbound[sound_at..<characters_header_at])
+                Scope::draw(scope[0..<Format::scope_bytes], outbound[sound_at..<characters_header_at])
+                fill_frame(outbound[frame_at..<sound_header_at], step_number)
+                sent: usize = put_headers(outbound[0..<outbound_bytes], step_number, typed)
+                typed <- 0
+                step_number <- step_number + 1
+                sent
+
+        # Write this interface's hello and return how many bytes it has.
+        def write_hello() -> usize can[Global{Read, Write}, Abort.Panic]:
+            can Global{Read, Write}:
+                put_hello(hello[0..<hello_bytes], step_number)
+
+        """
+        Show the first `count` bytes of `inbound`, which the agent sent.
+        Returns 0, or the number of the fault that stopped it.
+        """
+        def receive(count: usize) -> i32 can[Global.Read, Abort.Panic]:
+            can Global.Read:
+                catch show_received(count):
+                    _: 0
+                    error fault: Wire::fault_number(fault)
+
+        """
+        Count `count` more bytes, which the page wrote where
+        `characters_pointer` says, as typed. False when they do not fit.
+        """
+        def typed_more(count: usize) -> bool can[Global{Read, Write}]:
+            can Global{Read, Write}:
+                if count <= Format::character_bytes - typed:
+                    typed <- typed + count
+                    true
+                else:
+                    false
+
+        def choose_video(raw: u8) -> bool can[Global.Write]:
+            if Format::video_source_of(raw) is chosen:
+                can Global.Write:
+                    video <- chosen
+                true
+            else:
+                false
+
+        def choose_audio(raw: u8) -> bool can[Global.Write]:
+            if Format::audio_source_of(raw) is chosen:
+                can Global.Write:
+                    audio <- chosen
+                true
+            else:
+                false
+
+        def frame_pointer() -> u8& can[Global.Read]:
+            (&outbound[frame_at]) can Global.Read
+
+        def outbound_pointer() -> u8& can[Global.Read]:
+            (&outbound[0]) can Global.Read
+
+        # Where the page writes the next typed bytes, and how many fit there.
+        def characters_pointer() -> u8& can[Global.Read]:
+            (&outbound[characters_at + typed]) can Global.Read
+
+        def characters_room() -> usize can[Global.Read]:
+            (Format::character_bytes - typed) can Global.Read
+
+        def microphone_pointer() -> f32& can[Global.Read]:
+            (&microphone[0]) can Global.Read
+
+        def scope_pointer() -> u8& can[Global.Read]:
+            (&scope[0]) can Global.Read
+
+        def hello_pointer() -> u8& can[Global.Read]:
+            (&hello[0]) can Global.Read
+
+        def inbound_pointer() -> u8& can[Global.Read]:
+            (&inbound[0]) can Global.Read
+
+        # The loudest sample of the newest block of sound, from 0 to 32767.
+        def sound_peak() -> i32 can[Global.Read]:
+            peak can Global.Read
+
+        # The number of the step that `step` fills next.
+        def next_step() -> u32 can[Global.Read]:
+            step_number can Global.Read
+
+    private:
+        # The page's side of what the agent sends.
+        extern page_agent_named(name: u8&, count: usize) -> void
+        extern page_agent_wrote(text: u8&, count: usize) -> void
+        extern page_agent_keyed(usage: u32, pressed: bool) -> void
+        extern page_agent_pointed(column: u32, row: u32, buttons: u32, wheel: i32) -> void
+
+        handler static ShownOnPage() for Agent::Output:
+            def named(name: view[u8]) -> void:
+                page_agent_named(&name[0], name.count) if name.count > 0
+                resume()
+
+            def wrote(text: view[u8]) -> void:
+                page_agent_wrote(&text[0], text.count) if text.count > 0
+                resume()
+
+            def keyed(usage: u16, pressed: bool) -> void:
+                page_agent_keyed(usage.u32(), pressed)
+                resume()
+
+            def pointed(event: Agent::PointerEvent) -> void:
+                page_agent_pointed(event.column.u32(), event.row.u32(), event.buttons.u32(), event.wheel.i32())
+                resume()
+
+        const frame_at: usize = Wire::header_bytes
+        const sound_header_at: usize = frame_at + Format::frame_bytes
+        const sound_at: usize = sound_header_at + Wire::header_bytes
+        const characters_header_at: usize = sound_at + Format::sound_bytes
+        const characters_at: usize = characters_header_at + Wire::header_bytes
+        const outbound_bytes: usize = characters_at + Format::character_bytes + Wire::header_bytes
+
+        global mutable outbound: u8[outbound_bytes] = zeroed
+        global mutable hello: u8[hello_bytes] = zeroed
+        global mutable inbound: u8[Format::inbound_bytes] = zeroed
+        global mutable scope: u8[Format::scope_bytes] = zeroed
+        # One step of microphone sound, as the page hears it: samples from -1 to 1.
+        global mutable microphone: f32[Format::samples_per_step] = zeroed
+
+        global mutable step_number: u32 = 0
+        global mutable video: Format::VideoSource = Format::VideoSource.Pattern
+        global mutable audio: Format::AudioSource = Format::AudioSource.Tone
+        global mutable tone: Tone::Phase = Tone::Phase{across: 1.0, up: 0.0}
+        # How many typed bytes wait for the next step.
+        global mutable typed: usize = 0
+        global mutable peak: i32 = 0
+
+        # Write the hello record of an interface at `step` and return how many bytes it has.
+        def put_hello(out: mutable view[u8], step: u32) -> usize can[Abort.Panic]:
+            requires out.count == hello_bytes
+            payload: usize = Wire::put_header(out, 0, Wire::Header{kind: Wire::Kind.Hello, channel: Wire::Channel.Control, step: step, payload_bytes: hello_payload_bytes})
+            Wire::put_u16(out, payload, Format::protocol_version)
+            Wire::put_u16(out, payload + 2, Format::steps_per_second.u16())
+            Wire::put_u16(out, payload + 4, Format::frame_width.u16())
+            Wire::put_u16(out, payload + 6, Format::frame_height.u16())
+            Wire::put_u32(out, payload + 8, Format::sample_rate.u32())
+            Wire::put_u16(out, payload + 12, Format::samples_per_step.u16())
+            out[payload + 14] <- Format::bytes_per_pixel.u8()
+            out[payload + 15] <- Format::bytes_per_sample.u8()
+            payload + hello_payload_bytes
+
+        def show_received(count: usize) -> void error[RecordFault] can[Global.Read, Abort.Panic]:
+            raise RecordFault.Oversized if count > Format::inbound_bytes
+            can Global.Read:
+                can Agent::Output with ShownOnPage():
+                    try Inbound::deliver(inbound[0..<count])
+
+        def fill_frame(frame: mutable view[u8], number: u32) -> void can[Global.Read, Abort.Panic]:
+            source: Format::VideoSource = video can Global.Read
+            match source:
+                Format::VideoSource.Black: Pattern::blacken(frame)
+                # The page has already written its picture.
+                Format::VideoSource.Page: return
+                Format::VideoSource.Pattern: Pattern::draw(frame, number)
+
+        # Returns the phase the test tone has come to.
+        def fill_sound(sound: mutable view[u8], from: Tone::Phase) -> Tone::Phase can[Global.Read, Abort.Panic]:
+            source: Format::AudioSource = audio can Global.Read
+            match source:
+                Format::AudioSource.Tone: Tone::fill(sound, from)
+                Format::AudioSource.Silence:
+                    Sound::silence(sound)
+                    from
+                Format::AudioSource.Microphone:
+                    Sound::take(sound, microphone[0..<Format::samples_per_step]) can Global.Read
+                    from
+
+        # Returns how many bytes the step's records take.
+        def put_headers(records: mutable view[u8], number: u32, typed_bytes: usize) -> usize can[Abort.Panic]:
+            requires records.count == outbound_bytes and typed_bytes <= Format::character_bytes
+            _ = Wire::put_header(records, 0, Wire::Header{kind: Wire::Kind.Data, channel: Wire::Channel.Video, step: number, payload_bytes: Format::frame_bytes})
+            _ = Wire::put_header(records, sound_header_at, Wire::Header{kind: Wire::Kind.Data, channel: Wire::Channel.Audio, step: number, payload_bytes: Format::sound_bytes})
+            end_at: usize =
+                if typed_bytes > 0:
+                    Wire::put_header(records, characters_header_at, Wire::Header{kind: Wire::Kind.Data, channel: Wire::Channel.Characters, step: number, payload_bytes: typed_bytes}) + typed_bytes
+                else:
+                    characters_header_at
+            Wire::put_header(records, end_at, Wire::Header{kind: Wire::Kind.StepEnd, channel: Wire::Channel.Control, step: number, payload_bytes: 0})

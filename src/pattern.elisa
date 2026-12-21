@@ -1,0 +1,67 @@
+"""
+A moving test picture: colour bars that drift sideways over a grey ramp,
+and a white square that bounces across them.
+"""
+module Pattern:
+    public:
+        struct Colour:
+            red: u8
+            green: u8
+            blue: u8
+
+        # Draw the picture of `step` over the whole of `frame`.
+        def draw(frame: mutable view[u8], step: u32) -> void can[Abort.Panic]:
+            requires frame.count == Format::frame_bytes
+            square_left: usize = bounced(step.usize() * 3, Format::frame_width - square_side)
+            square_top: usize = bounced(step.usize() * 2, ramp_top - square_side)
+            for row in 0..<Format::frame_height:
+                for column in 0..<Format::frame_width:
+                    in_square: bool = row >= square_top and row < square_top + square_side and column >= square_left and column < square_left + square_side
+                    put(frame, row * Format::frame_width + column, white if in_square else ground(row, column, step.usize()))
+
+        # Set every pixel of `frame` to black, fully opaque.
+        def blacken(frame: mutable view[u8]) -> void can[Abort.Panic]:
+            requires frame.count % Format::bytes_per_pixel == 0
+            for pixel in 0..<frame.count / Format::bytes_per_pixel:
+                put(frame, pixel, black)
+
+        # Set pixel number `pixel`, counted along the rows from the top left.
+        def put(frame: mutable view[u8], pixel: usize, colour: Colour) -> void can[Abort.Panic]:
+            requires pixel * Format::bytes_per_pixel + Format::bytes_per_pixel <= frame.count
+            first: usize = pixel * Format::bytes_per_pixel
+            frame[first] <- colour.red
+            frame[first + 1] <- colour.green
+            frame[first + 2] <- colour.blue
+            frame[first + 3] <- 255
+
+    private:
+        const black: Colour = Colour{red: 0, green: 0, blue: 0}
+        const white: Colour = Colour{red: 255, green: 255, blue: 255}
+        const bar_count: usize = 8
+        const bar_level: u8 = 191
+        const square_side: usize = 40
+        # The row where the bars end and the grey ramp begins.
+        const ramp_top: usize = Format::frame_height * 4 / 5
+
+        # The picture behind the square.
+        def ground(row: usize, column: usize, step: usize) -> Colour:
+            if row >= ramp_top:
+                grey: u8 = (column * 255 / (Format::frame_width - 1)).u8()
+                Colour{red: grey, green: grey, blue: grey}
+            else:
+                bar((column + step * 2) % Format::frame_width * bar_count / Format::frame_width)
+
+        # Bar `index` of white, yellow, cyan, green, magenta, red, blue and black.
+        def bar(index: usize) -> Colour:
+            requires index < bar_count
+            mix: usize = bar_count - 1 - index
+            Colour{red: channel_level(mix & 2), green: channel_level(mix & 4), blue: channel_level(mix & 1)}
+
+        def channel_level(bit: usize) -> u8:
+            bar_level if bit != 0 else 0
+
+        # A position that runs from 0 to `span` and back as `time` grows.
+        def bounced(time: usize, span: usize) -> usize:
+            requires span > 0
+            place: usize = time % (span * 2)
+            place if place <= span else span * 2 - place

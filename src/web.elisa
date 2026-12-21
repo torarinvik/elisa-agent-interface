@@ -1,6 +1,51 @@
-# The sum of `left` and `right`.
-def add(left: i32, right: i32) -> i32:
-    left + right
+"""
+What the page calls. index.html and page/ hold the page; docs/protocol.md
+describes the records that `step` and `hello` make and `receive` reads.
+"""
+include "./format.elisa"
+include "./wire.elisa"
+include "./pattern.elisa"
+include "./sound.elisa"
+include "./tone.elisa"
+include "./scope.elisa"
+include "./outputs.elisa"
+include "./session.elisa"
 
-# JavaScript calls `add` by this name; index.html shows how.
-export fn add_numbers(left: i32, right: i32) -> i32 = add
+# The sizes the page lays its canvases and buffers out by.
+module Page:
+    public:
+        def frame_width() -> usize = Format::frame_width
+        def frame_height() -> usize = Format::frame_height
+        def steps_per_second() -> usize = Format::steps_per_second
+        def sample_rate() -> usize = Format::sample_rate
+        def samples_per_step() -> usize = Format::samples_per_step
+        def scope_width() -> usize = Format::scope_width
+        def scope_height() -> usize = Format::scope_height
+        def inbound_room() -> usize = Format::inbound_bytes
+
+export fn frame_width() -> usize = Page::frame_width
+export fn frame_height() -> usize = Page::frame_height
+export fn steps_per_second() -> usize = Page::steps_per_second
+export fn sample_rate() -> usize = Page::sample_rate
+export fn samples_per_step() -> usize = Page::samples_per_step
+export fn scope_width() -> usize = Page::scope_width
+export fn scope_height() -> usize = Page::scope_height
+export fn inbound_room() -> usize = Page::inbound_room
+
+export fn step() -> usize = Session::step
+export fn hello() -> usize = Session::write_hello
+export fn receive(count: usize) -> i32 = Session::receive
+export fn typed_more(count: usize) -> bool = Session::typed_more
+export fn choose_video(raw: u8) -> bool = Session::choose_video
+export fn choose_audio(raw: u8) -> bool = Session::choose_audio
+
+export fn frame_pointer() -> u8& = Session::frame_pointer
+export fn outbound_pointer() -> u8& = Session::outbound_pointer
+export fn characters_pointer() -> u8& = Session::characters_pointer
+export fn characters_room() -> usize = Session::characters_room
+export fn microphone_pointer() -> f32& = Session::microphone_pointer
+export fn scope_pointer() -> u8& = Session::scope_pointer
+export fn hello_pointer() -> u8& = Session::hello_pointer
+export fn inbound_pointer() -> u8& = Session::inbound_pointer
+export fn sound_peak() -> i32 = Session::sound_peak
+export fn next_step() -> u32 = Session::next_step

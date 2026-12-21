@@ -8,5 +8,5 @@
   "targets": [{"name": "elisa-agent-interface", "kind": "wasm", "entry": "src/web.elisa"}],
   "dependencies": {},
   "dev-dependencies": {},
-  "include": ["src/**", "index.html", "elisapkg.json", "LICENSE", "README.md"]
+  "include": ["src/**", "page/**", "docs/**", "tools/**", "tests/**", "index.html", "elisapkg.json", "LICENSE", "README.md"]
 }
