@@ -1,0 +1,12 @@
+{
+  "schema-version": 1,
+  "package": {
+    "name": "elisa-agent-interface",
+    "version": "0.1.0",
+    "elisa": ">=0.1.0 <1.0.0"
+  },
+  "targets": [{"name": "elisa-agent-interface", "kind": "wasm", "entry": "src/web.elisa"}],
+  "dependencies": {},
+  "dev-dependencies": {},
+  "include": ["src/**", "index.html", "elisapkg.json", "LICENSE", "README.md"]
+}

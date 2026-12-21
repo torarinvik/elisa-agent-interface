@@ -1,0 +1,6 @@
+# The sum of `left` and `right`.
+def add(left: i32, right: i32) -> i32:
+    left + right
+
+# JavaScript calls `add` by this name; index.html shows how.
+export fn add_numbers(left: i32, right: i32) -> i32 = add

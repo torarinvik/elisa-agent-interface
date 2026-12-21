@@ -1,0 +1,11 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>elisa-agent-interface</title>
+<p id="sum"></p>
+<script type="module">
+  // `elisapkg build` writes the module and the JavaScript that loads it to .elisapkg/build/.
+  import load from "./.elisapkg/build/elisa-agent-interface.mjs";
+
+  const elisa = await load();
+  document.querySelector("#sum").textContent = `2 + 3 = ${elisa.add_numbers(2, 3)}`;
+</script>
